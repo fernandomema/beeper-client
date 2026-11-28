@@ -29,3 +29,8 @@ keyring = { version = "3", features = ["apple-native"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+
+# Windows no trae SQLite: se compila dentro de la app.
+[target.'cfg(target_os = "windows")'.dependencies.matrix-sdk]
+version = "0.20"
+features = ["bundled-sqlite"]
