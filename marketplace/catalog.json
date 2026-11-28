@@ -1,0 +1,20 @@
+{
+  "plugins": [
+    {"id": "traducir-ollama", "name": "Traducir al español", "description": "Traducción local con Ollama (modelo ornith:9b)", "applies_to": ["text"], "command": ["ollama", "run", "ornith:9b", "--hidethinking", "Traduce al español el texto siguiente. Responde solo con la traducción:"]},
+    {"id": "explicar-ollama", "name": "Explicar en sencillo", "description": "Explicación local con Ollama", "applies_to": ["text"], "command": ["ollama", "run", "ornith:9b", "--hidethinking", "Explica en español y en pocas frases el texto siguiente:"]},
+    {"id": "leer-qr", "name": "Leer código QR", "description": "Requiere zbar-tools", "applies_to": ["image"], "command": ["zbarimg", "--quiet", "--raw", "{file}"]},
+    {"id": "leer-en-voz-alta", "name": "Leer en voz alta", "description": "Requiere espeak-ng", "applies_to": ["text"], "command": ["espeak-ng", "-v", "es", "--stdin"]},
+    {"id": "datos-archivo", "name": "Datos del archivo", "description": "Formato, duración y códecs (requiere ffmpeg)", "applies_to": ["video", "audio"], "command": ["ffprobe", "-hide_banner", "-v", "error", "-show_entries", "format=duration,size:stream=codec_name,width,height", "-of", "default=noprint_wrappers=1", "{file}"]}
+  ],
+  "themes": [
+    {"id": "bosque", "name": "Bosque", "scheme": "dark", "vars": {"--bg": "#16201b", "--panel": "#1c2922", "--rail": "#121a16", "--text": "#e6efe9", "--muted": "#93a89b", "--line": "#2a3b31", "--hover": "#25362c", "--accent": "#2f9e63", "--bubble": "#223028"}},
+    {"id": "oceano", "name": "Océano", "scheme": "dark", "vars": {"--bg": "#0f1b2a", "--panel": "#142437", "--rail": "#0b1421", "--text": "#e4eefa", "--muted": "#8aa2bd", "--line": "#213650", "--hover": "#1d3049", "--accent": "#2f86e0", "--bubble": "#1a2d44"}},
+    {"id": "papel", "name": "Papel", "scheme": "light", "vars": {"--bg": "#fbf7ef", "--panel": "#f3ede1", "--rail": "#ebe3d3", "--text": "#2b2620", "--muted": "#7d7263", "--line": "#e0d6c3", "--hover": "#e9e0ce", "--accent": "#b0623a", "--bubble": "#efe7d8"}},
+    {"id": "rosa", "name": "Rosa", "scheme": "light", "vars": {"--bg": "#fff7fa", "--panel": "#fdeef3", "--rail": "#f9e2ea", "--text": "#2d1c24", "--muted": "#86677a", "--line": "#f2d3df", "--hover": "#f7dde7", "--accent": "#d6447f", "--bubble": "#fbe6ee"}}
+  ],
+  "styles": [
+    {"id": "burbuja-con-sombra", "name": "Con sombra", "parts": {"shape": "pill", "fill": "solid", "tail": false, "bar": false, "shadow": true}},
+    {"id": "nota", "name": "Nota", "parts": {"shape": "square", "fill": "card", "tail": false, "bar": true, "shadow": true}},
+    {"id": "globo", "name": "Globo", "parts": {"shape": "pill", "fill": "outline", "tail": false, "bar": false, "shadow": false}}
+  ]
+}

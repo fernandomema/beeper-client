@@ -1,0 +1,6 @@
+{
+  "name": "Traducir al español",
+  "description": "Traducción con Ollama y un modelo local; un modelo ':cloud' enviaría el mensaje fuera",
+  "applies_to": ["text"],
+  "command": ["ollama", "run", "ornith:9b", "--hidethinking", "Traduce al español el texto siguiente. Responde solo con la traducción:"]
+}

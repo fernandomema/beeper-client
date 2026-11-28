@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beeper client</title>
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <form id="login" hidden>
+    <h1>Conectar</h1>
+    <label>Servidor <input id="server" value="matrix.beeper.com" required></label>
+    <label>Usuario <input id="username" required autocomplete="username"></label>
+    <label>Contraseña <input id="password" type="password" required autocomplete="current-password"></label>
+    <button class="primary">Entrar</button>
+    <p id="login-error" role="alert"></p>
+  </form>
+
+  <main id="chat" hidden>
+    <nav aria-label="Redes">
+      <ul id="networks"></ul>
+      <button id="add-network" class="network" type="button" title="Conectar una red"><span class="icon add">+</span><span class="label">Añadir</span></button>
+      <button id="settings-button" class="network" type="button"><span class="icon">⚙</span><span class="label">Ajustes</span></button>
+    </nav>
+
+    <ul id="servers" aria-label="Servidores" hidden></ul>
+
+    <aside>
+      <div class="list-head">
+        <h1 id="list-title">Todos</h1>
+        <span><button id="new-button" type="button" class="chip" title="Chat nuevo" aria-label="Chat nuevo">✎</button>
+        <button id="requests-only" type="button" class="chip" aria-pressed="false" hidden></button>
+        <button id="unread-only" type="button" class="chip" aria-pressed="false">No leídos</button>
+        <button id="archived-only" type="button" class="chip" aria-pressed="false">Archivados</button></span>
+      </div>
+      <input id="filter" type="search" placeholder="Buscar chat (Ctrl+K)" aria-label="Buscar chat">
+      <button id="verify" type="button" class="banner" hidden>Verifica este dispositivo para leer tu historial</button>
+      <ul id="rooms"></ul>
+      <p id="empty" hidden></p>
+      <p id="status" role="status"></p>
+    </aside>
+
+    <section>
+      <header>
+        <button id="profile-button" type="button" title="Ver ficha" disabled>
+          <span id="title-avatar"></span>
+          <span>
+            <strong id="title">Elige un chat</strong>
+            <small id="subtitle"></small>
+            <small id="typing" hidden></small>
+          </span>
+        </button>
+      </header>
+      <div id="chat-search" role="search" hidden>
+        <input id="search-input" type="search" placeholder="Buscar en este chat" aria-label="Buscar en este chat">
+        <span id="search-count" aria-live="polite"></span>
+        <button id="search-prev" type="button" aria-label="Anterior">↑</button>
+        <button id="search-next" type="button" aria-label="Siguiente">↓</button>
+        <button id="search-older" type="button">Buscar más antiguos</button>
+        <button id="search-close" type="button" aria-label="Cerrar búsqueda">✕</button>
+      </div>
+      <button id="pinned" type="button" hidden><strong id="pinned-title"></strong><span id="pinned-text"></span></button>
+      <div id="request-bar" hidden></div>
+      <div id="messages"></div>
+      <div id="selection-bar" hidden>
+        <button id="selection-cancel" type="button" aria-label="Cancelar selección">✕</button>
+        <span id="selection-count"></span>
+        <button id="selection-forward" type="button">↪ Reenviar</button>
+        <button id="selection-copy" type="button">⧉ Copiar</button>
+        <button id="selection-delete" type="button">🗑 Eliminar</button>
+      </div>
+      <button id="scheduled-bar" type="button" hidden></button>
+      <div id="reply-bar" hidden>
+        <span><strong id="reply-who"></strong><span id="reply-text"></span></span>
+        <button id="reply-cancel" type="button" aria-label="Cancelar respuesta">✕</button>
+      </div>
+      <div id="recorder" hidden>
+        <button id="record-cancel" type="button" aria-label="Descartar grabación">🗑</button>
+        <span class="record-dot"></span>
+        <span id="record-time">0:00</span>
+        <div id="record-wave" aria-hidden="true"></div>
+        <button id="record-send" class="primary" type="button">Enviar</button>
+      </div>
+      <form id="composer" hidden>
+        <div id="attach">
+          <button id="attach-button" class="icon-button" type="button" aria-label="Adjuntar" title="Adjuntar" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l9-9a3.7 3.7 0 015.2 5.2l-9 9a1.8 1.8 0 01-2.6-2.6l8.2-8.2"/></svg>
+          </button>
+          <div id="attach-menu" hidden></div>
+          <input id="file" type="file" hidden>
+        </div>
+        <button id="emoji-button" class="icon-button" type="button" aria-label="Emojis y stickers" title="Emojis y stickers">😊</button>
+        <div id="suggestions" hidden></div>
+        <div id="mentions" hidden></div>
+        <div id="format-bar" role="toolbar" aria-label="Formato" hidden></div>
+        <button id="target" class="icon-button" type="button" aria-haspopup="menu" hidden></button>
+        <textarea id="text" rows="1" placeholder="Escribe un mensaje" aria-label="Mensaje"></textarea>
+        <button id="schedule-button" class="icon-button" type="button" aria-label="Programar envío" title="Programar envío">🕒</button>
+        <button id="voice-button" class="icon-button" type="button" aria-label="Grabar nota de voz">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v4M9 21h6"/></svg>
+        </button>
+        <button class="primary icon-button" aria-label="Enviar" title="Enviar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 17-2.5-6.5L4 12z"/></svg>
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <dialog id="profile" class="side" aria-labelledby="profile-name">
+    <form method="dialog" class="close"><button aria-label="Cerrar ficha">✕</button></form>
+    <div id="profile-body"></div>
+  </dialog>
+
+  <dialog id="settings" aria-label="Ajustes">
+    <nav id="settings-nav" role="tablist" aria-orientation="vertical">
+      <h2>Ajustes</h2>
+      <button type="button" role="tab" data-tab="general">🎨 Apariencia</button>
+      <button type="button" role="tab" data-tab="accounts">🔗 Cuentas</button>
+      <button type="button" role="tab" data-tab="notify">🔔 Notificaciones</button>
+      <button type="button" role="tab" data-tab="stickers">💟 Stickers</button>
+      <button type="button" role="tab" data-tab="voice">🎙 Micrófono</button>
+      <button type="button" role="tab" data-tab="hotkeys">⌨ Atajos</button>
+      <button type="button" role="tab" data-tab="storage">💾 Almacenamiento</button>
+      <button type="button" role="tab" data-tab="sessions">💻 Sesiones</button>
+      <button type="button" role="tab" data-tab="experiments">🧪 Experimentos</button>
+      <button type="button" role="tab" data-tab="market">🛒 Marketplace</button>
+      <button type="button" role="tab" data-tab="plugins">🧩 Plugins</button>
+      <button type="button" role="tab" data-tab="security">🔒 Cifrado</button>
+    </nav>
+    <div class="settings-content">
+      <form method="dialog" class="close"><button aria-label="Cerrar ajustes">✕</button></form>
+
+      <div data-panel="general">
+        <h3>Tema</h3>
+        <fieldset id="theme-options">
+          <label><input type="radio" name="theme" value="system"><span data-preview="system">Sistema</span></label>
+          <label><input type="radio" name="theme" value="light"><span data-preview="light">Claro</span></label>
+          <label><input type="radio" name="theme" value="dark"><span data-preview="dark">Oscuro</span></label>
+          <label><input type="radio" name="theme" value="black"><span data-preview="black">Negro puro</span></label>
+          <label><input type="radio" name="theme" value="nord"><span data-preview="nord">Nord</span></label>
+        </fieldset>
+        <div id="appearance-options"></div>
+      </div>
+
+      <div data-panel="accounts">
+        <h3>Cuentas conectadas</h3>
+        <div id="accounts"></div>
+        <h3>Conectar una red nueva</h3>
+        <div id="new-networks"></div>
+        <h3>Puente autoalojado</h3>
+        <p class="hint">Para un puente que ya tienes funcionando con tu cuenta de Beeper (por ejemplo con <code>bbctl</code>). Escribe su nombre sin el prefijo <code>sh-</code>.</p>
+        <form id="custom-bridge">
+          <span>sh-</span>
+          <input id="custom-name" required pattern="(sh-)?[a-z0-9\-]{1,29}" placeholder="tiktok" aria-label="Nombre del puente">
+          <button class="primary">Conectar</button>
+        </form>
+      </div>
+
+      <div data-panel="notify">
+        <h3>Notificaciones</h3>
+        <div id="notify-settings"></div>
+      </div>
+
+      <div data-panel="stickers">
+        <h3>Stickers</h3>
+        <p id="manage-note" class="hint" role="status"></p>
+        <input id="manage-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+        <div class="sticker-manager">
+          <nav class="folders" aria-label="Carpetas">
+            <ul id="folder-list"></ul>
+            <form id="folder-new">
+              <input id="folder-name" maxlength="40" placeholder="Nueva carpeta" aria-label="Nombre de la carpeta nueva">
+              <button aria-label="Crear carpeta">＋</button>
+            </form>
+          </nav>
+          <div class="folder-content">
+            <div id="manage-toolbar"></div>
+            <div id="manage-grid"></div>
+          </div>
+        </div>
+      </div>
+
+      <div data-panel="voice"><h3>Micrófono</h3><div id="mic-view"></div></div>
+      <div data-panel="hotkeys"><h3>Atajos de teclado</h3><div id="hotkey-list"></div></div>
+      <div data-panel="storage"><h3>Almacenamiento</h3><p id="storage-note" class="hint" role="status"></p><div id="storage-view"></div></div>
+      <div data-panel="sessions">
+        <h3>Sesiones abiertas</h3>
+        <p class="hint">Todos los dispositivos con acceso a tu cuenta. Cierra los que no reconozcas.</p>
+        <p id="sessions-note" class="error" role="status"></p>
+        <div id="sessions-view"></div>
+      </div>
+      <div data-panel="experiments"><h3>Experimentos</h3><div id="experiments-view"></div></div>
+
+      <div data-panel="market">
+        <h3>Marketplace</h3>
+        <div id="market-tabs" class="tabs">
+          <button type="button" data-kind="plugins">Plugins</button>
+          <button type="button" data-kind="themes">Temas</button>
+          <button type="button" data-kind="styles">Mensajes</button>
+        </div>
+        <p id="market-note" class="hint" role="status"></p>
+        <div id="market-list"></div>
+        <h3>Catálogo</h3>
+        <p class="hint">Vacío usa el incluido en la app. Puedes poner otro publicado en https; para proponer entradas al incluido, edita <code>marketplace/catalog.json</code>.</p>
+        <form id="market-source" class="inline-form">
+          <input id="market-url" type="url" placeholder="https://…/catalog.json" aria-label="Dirección del catálogo">
+          <button>Cargar</button>
+        </form>
+      </div>
+
+      <div data-panel="plugins">
+        <h3>Plugins</h3>
+        <p class="hint">Añaden acciones a los mensajes ejecutando programas en tu equipo: instala solo los que entiendas. Carpeta: <code id="plugin-dir"></code></p>
+        <h3>Integradas</h3>
+        <div id="extensions"></div>
+        <h3>Instalados</h3>
+        <div id="plugins"></div>
+      </div>
+
+      <div data-panel="security">
+        <h3>Cifrado</h3>
+        <p id="account"></p>
+        <p id="verified" hidden>✓ Dispositivo verificado y cifrado activo</p>
+        <form id="recovery">
+          <label>Recovery key (alternativa a verificar con otro dispositivo)
+            <input id="key" type="password" autocomplete="off" required></label>
+          <button>Descifrar historial</button>
+        </form>
+        <p id="recovery-status" role="status"></p>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="connect" aria-labelledby="connect-title">
+    <h2 id="connect-title"></h2>
+    <div id="connect-log" aria-live="polite"></div>
+    <div id="connect-flows"></div>
+    <button id="connect-start" class="primary" type="button">Empezar</button>
+    <form id="connect-reply" hidden>
+      <input id="connect-input" autocomplete="off" aria-label="Respuesta" placeholder="Escribe lo que te pida (teléfono, código…)">
+      <button class="primary">Enviar</button>
+    </form>
+    <button id="connect-cancel" type="button">Cerrar</button>
+  </dialog>
+
+  <dialog id="merge" aria-labelledby="merge-title">
+    <form method="dialog" class="close"><button aria-label="Cerrar">✕</button></form>
+    <h2 id="merge-title"></h2>
+    <p class="hint">Se verán como una sola conversación en "Todos" y eliges por qué red responder. La unión es propia de este cliente: el Beeper oficial seguirá mostrándolos separados.</p>
+    <input id="merge-filter" type="search" placeholder="Buscar chat" aria-label="Buscar chat">
+    <ul id="merge-list"></ul>
+    <button id="merge-apply" class="primary" type="button" disabled></button>
+  </dialog>
+
+  <dialog id="poll-dialog" aria-label="Nueva encuesta">
+    <h2>Nueva encuesta</h2>
+    <form id="poll-form">
+      <input id="poll-question" required placeholder="Pregunta" aria-label="Pregunta">
+      <div id="poll-answers"></div>
+      <label class="check"><input id="poll-multiple" type="checkbox"> Permitir varias respuestas</label>
+      <p id="poll-note" class="error" role="status"></p>
+      <button class="primary">Enviar encuesta</button>
+    </form>
+  </dialog>
+
+  <dialog id="location-dialog" aria-label="Enviar ubicación">
+    <h2>Enviar ubicación</h2>
+    <form id="location-search">
+      <input id="location-query" placeholder="Busca una dirección o un lugar" aria-label="Buscar lugar">
+      <button>Buscar</button>
+    </form>
+    <ul id="location-results"></ul>
+    <div id="map"></div>
+    <p class="hint">Toca el mapa o arrastra el marcador. El mapa y la búsqueda son de OpenStreetMap, que recibe lo que consultas.</p>
+    <p id="location-note" class="hint" role="status"></p>
+    <form id="location-form">
+      <button id="location-here" type="button">Mi posición</button>
+      <button id="location-send" class="primary" disabled>Enviar ubicación</button>
+    </form>
+  </dialog>
+
+  <dialog id="ask" aria-labelledby="ask-title">
+    <form method="dialog">
+      <h2 id="ask-title"></h2>
+      <input id="ask-input" maxlength="60" required aria-labelledby="ask-title">
+      <div class="actions"><button class="primary" value="ok">Guardar</button><button value="" formnovalidate>Cancelar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="password-dialog" aria-labelledby="password-title">
+    <form method="dialog">
+      <h2 id="password-title"></h2>
+      <p class="hint">El servidor pide tu contraseña para cerrar otra sesión. No se guarda.</p>
+      <input id="password-input" type="password" autocomplete="current-password" required aria-label="Contraseña">
+      <div class="actions"><button class="primary" value="ok">Cerrar sesión</button><button value="" formnovalidate>Cancelar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="choose" aria-labelledby="choose-title">
+    <form method="dialog" class="close"><button aria-label="Cerrar">✕</button></form>
+    <h2 id="choose-title"></h2>
+    <input id="choose-filter" type="search" placeholder="Buscar chat" aria-label="Buscar chat">
+    <ul id="choose-list"></ul>
+  </dialog>
+
+  <dialog id="new-chat" aria-label="Chat nuevo">
+    <form method="dialog" class="close"><button aria-label="Cerrar">✕</button></form>
+    <h2>Chat nuevo</h2>
+    <form id="new-form">
+      <label>Red <select id="new-network"></select></label>
+      <input id="new-name" placeholder="Nombre del grupo (opcional)" aria-label="Nombre del grupo">
+      <input id="new-who" required aria-label="Con quién">
+      <p id="new-hint" class="hint"></p>
+      <p id="new-note" class="error" role="status"></p>
+      <button class="primary">Crear</button>
+    </form>
+  </dialog>
+
+  <dialog id="send-files" aria-labelledby="send-title">
+    <form method="dialog" class="close"><button aria-label="Cerrar">✕</button></form>
+    <h2 id="send-title"></h2>
+    <div id="send-preview"></div>
+    <form id="send-form">
+      <input id="send-caption" placeholder="Pie de foto o comentario (opcional)" aria-label="Pie de foto">
+      <button class="primary">Enviar</button>
+    </form>
+  </dialog>
+
+  <dialog id="schedule" aria-label="Programar envío">
+    <form method="dialog" class="close"><button aria-label="Cerrar">✕</button></form>
+    <h2>Programar envío</h2>
+    <p class="hint">La app tiene que estar abierta a esa hora (en la bandeja vale). Si estaba cerrada hace poco, se envía al volver; si fue hace más de 12 horas, no.</p>
+    <form id="schedule-form">
+      <textarea id="schedule-text" rows="3" placeholder="Mensaje" aria-label="Mensaje" required></textarea>
+      <input id="schedule-when" type="datetime-local" required aria-label="Fecha y hora">
+      <p id="schedule-note" class="error" role="status"></p>
+      <button class="primary">Programar</button>
+    </form>
+    <ul id="schedule-list"></ul>
+  </dialog>
+
+  <dialog id="incoming" aria-labelledby="incoming-title">
+    <h2 id="incoming-title">Otro dispositivo pide verificarse</h2>
+    <p>Acepta solo si acabas de pedirlo tú desde otra app o equipo de tu cuenta.</p>
+    <div class="actions">
+      <button id="incoming-accept" class="primary" type="button">Aceptar</button>
+      <button id="incoming-reject" type="button">Rechazar</button>
+    </div>
+  </dialog>
+
+  <input id="crop-file" type="file" accept="image/*" hidden>
+  <dialog id="crop" aria-label="Crear sticker">
+    <form method="dialog" class="close"><button aria-label="Cerrar">✕</button></form>
+    <h2>Crear sticker</h2>
+    <p class="hint">Arrastra el recuadro o su esquina. «Quitar fondo» borra el color liso que toca los bordes.</p>
+    <div id="crop-stage"><canvas id="crop-canvas"></canvas><div id="crop-box"><i></i></div></div>
+    <div class="crop-tools">
+      <button id="crop-auto" type="button">Autorecortar</button>
+      <button id="crop-square" type="button">Cuadrado</button>
+      <button id="crop-background" type="button">Quitar fondo</button>
+      <button id="crop-reset" type="button">Restablecer</button>
+    </div>
+    <p id="crop-note" class="hint" role="status"></p>
+    <button id="crop-save" class="primary" type="button">Guardar sticker</button>
+  </dialog>
+
+  <div id="menu" role="menu" hidden></div>
+
+  <div id="picker" role="dialog" aria-label="Emojis y stickers" hidden>
+    <div id="picker-mode" class="tabs">
+      <button type="button" data-mode="emoji">Emojis</button>
+      <button type="button" data-mode="sticker">Stickers</button>
+    </div>
+    <div id="emoji-pane">
+      <input id="emoji-search" type="search" placeholder="Buscar emoji" aria-label="Buscar emoji">
+      <div id="picker-tabs"></div>
+      <div id="emoji-grid"></div>
+    </div>
+    <div id="sticker-pane" hidden>
+      <p id="sticker-note" class="hint"></p>
+      <div id="sticker-grid"></div>
+      <button id="sticker-add" type="button">+ Añadir imágenes como stickers</button>
+      <button id="sticker-create" type="button">✂ Crear sticker con recorte</button>
+      <button id="sticker-manage" type="button">Organizar stickers</button>
+      <input id="sticker-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+    </div>
+  </div>
+
+  <dialog id="verification" aria-labelledby="verification-title">
+    <h2 id="verification-title">Verificar este dispositivo</h2>
+    <p id="verification-text" aria-live="polite"></p>
+    <ul id="emojis"></ul>
+    <div class="actions">
+      <button id="match" class="primary" type="button" hidden>Coinciden</button>
+      <button id="mismatch" type="button" hidden>No coinciden</button>
+      <button id="close" type="button">Cancelar</button>
+    </div>
+  </dialog>
+  <dialog id="viewer" aria-label="Foto">
+    <div class="viewer-bar">
+      <span id="viewer-count"></span>
+      <span>
+        <button id="viewer-save" type="button">Descargar</button>
+        <form method="dialog"><button aria-label="Cerrar">✕</button></form>
+      </span>
+    </div>
+    <div class="viewer-stage">
+      <button id="viewer-prev" type="button" aria-label="Foto anterior">‹</button>
+      <div class="viewer-scroll"><div class="live-text"><img id="viewer-image" alt=""><div id="viewer-words"></div></div></div>
+      <button id="viewer-next" type="button" aria-label="Foto siguiente">›</button>
+    </div>
+    <p id="viewer-caption"></p>
+  </dialog>
+  <script src="i18n.js"></script>
+  <script src="vendor/leaflet.js"></script>
+  <script src="emoji-data.js"></script>
+  <script src="emoji.js"></script>
+  <script src="notify.js"></script>
+  <script src="messages.js"></script>
+  <script src="panels.js"></script>
+  <script src="compose.js"></script>
+  <script src="settings.js"></script>
+  <script src="chats.js"></script>
+  <script src="extras.js"></script>
+  <script src="studio.js"></script>
+  <script src="market.js"></script>
+  <script src="manage.js"></script>
+  <script src="desktop.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

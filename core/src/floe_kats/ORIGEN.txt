@@ -1,0 +1,1 @@
+Vectores de prueba de https://github.com/Snowflake-Labs/floe-specification (Apache-2.0).

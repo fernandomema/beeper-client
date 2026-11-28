@@ -1,0 +1,11 @@
+[workspace]
+members = ["core", "app"]
+resolver = "2"
+
+# Sin optimizar las dependencias, el cifrado y SQLite van muy lentos en dev.
+[profile.dev.package."*"]
+opt-level = 2
+
+# Sin símbolos de depuración: con ellos `target/` llegó a ocupar 45 GB.
+[profile.dev]
+debug = false
