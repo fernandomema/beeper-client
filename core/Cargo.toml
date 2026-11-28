@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-matrix-sdk = "0.20"
+# SQLite va dentro de la app: Windows no lo trae y el de Ubuntu 22.04 es antiguo.
+matrix-sdk = { version = "0.20", features = ["bundled-sqlite"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "process", "io-util"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -29,8 +30,3 @@ keyring = { version = "3", features = ["apple-native"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
-
-# Windows no trae SQLite: se compila dentro de la app.
-[target.'cfg(target_os = "windows")'.dependencies.matrix-sdk]
-version = "0.20"
-features = ["bundled-sqlite"]
