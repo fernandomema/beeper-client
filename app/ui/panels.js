@@ -56,6 +56,8 @@ async function runPlugin(plugin, message) {
 function pluginItems(message) {
   return plugins
     .filter((p) => p.applies_to.includes(message.kind) && (message.kind !== "text" || message.body))
+    // Algunos solo sirven para ciertos documentos.
+    .filter((p) => !p.extensions?.length || message.kind !== "file" || p.extensions.includes(message.media?.filename.split(".").pop().toLowerCase()))
     .map((plugin) => ["🧩", plugin.name, () => runPlugin(plugin, message)]);
 }
 
@@ -92,6 +94,7 @@ function openMenu(event, room) {
     ["⛓", "Juntar con otro chat…", () => openMerge(room)],
     ...(chatMembers(room.id).length > 1 ? [["✂", `Separar ${room.network.name}`, () => setMerge(room.id)]] : []),
     ...(chatMembers(room.id).length > 1 && primaryOf(room.id).id !== room.id ? [["★", "Usar como principal", () => setPrimary(room.id)]] : []),
+    ["📁", "Carpetas…", () => openFolders(room)],
     ["⧉", "Copiar nombre", () => navigator.clipboard.writeText(room.name).catch(status)],
     ...chatExtras(room),
   ];
@@ -472,18 +475,16 @@ async function openSettings(tab = settingsTab) {
   $("theme-options").querySelector(`input[value="${savedTheme()}"]`).checked = true;
   showSettingsTab(tab);
   $("settings").showModal();
-  if (tab === "market") loadMarket();
   $("settings-nav").querySelector('[aria-selected="true"]')?.focus();
   await loadPlugins();
   $("plugin-dir").textContent = pluginDir;
   $("plugins").replaceChildren(...(plugins.length
     ? plugins.map((p) => {
       const card = el("div", "card");
-      card.append(el("strong", "", p.name), el("p", "hint", p.description),
-        el("p", "hint", `Mensajes: ${p.applies_to.join(", ")} · Programa: ${p.command[0]}`));
+      card.append(el("strong", "", p.name), el("p", "hint", p.description), el("p", "hint", appliesText(p)), readiness(p));
       return card;
     })
-    : [el("p", "hint", "No hay plugins instalados")]));
+    : [el("p", "hint", "No hay plugins instalados. Búscalos en la Tienda.")]));
   renderNotifySettings();
   renderAppearance();
   renderMic();
@@ -493,6 +494,7 @@ async function openSettings(tab = settingsTab) {
   renderStorage().catch((e) => { $("storage-note").textContent = e; });
   renderSessions().catch((e) => { $("sessions-note").textContent = e; });
   renderExtensions();
+  renderAbout().catch(status);
   await renderStickerManager();
   await renderAccounts();
   renderMessages();

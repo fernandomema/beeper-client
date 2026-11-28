@@ -1,11 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod clipboard;
 mod desktop;
 mod market;
+mod updater;
 
 use core_client::{
-    list_plugins, plugin_dir, Account, Device, ImageText, Invite, Message, Pinned, Plugin, Profile,
-    RoomSummary, Session, Sticker, StickerEdit, Storage, VerificationStatus,
+    list_plugins, plugin_dir, program_available, Account, Device, ImageText, Invite, Message,
+    Pinned, Plugin, Profile, RoomSummary, Session, Space, Sticker, StickerEdit, Storage,
+    VerificationStatus,
 };
 use percent_encoding::percent_decode_str;
 use serde_json::Value;
@@ -17,11 +20,11 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Mutex;
 
 #[derive(Default)]
-struct AppState(Mutex<Option<Session>>);
+pub(crate) struct AppState(Mutex<Option<Session>>);
 
 type CmdResult<T> = Result<T, String>;
 
-async fn current(state: &State<'_, AppState>) -> CmdResult<Session> {
+pub(crate) async fn current(state: &State<'_, AppState>) -> CmdResult<Session> {
     state
         .0
         .lock()
@@ -170,7 +173,7 @@ async fn messages(
 #[tauri::command]
 async fn attachment(state: State<'_, AppState>, event_id: String) -> CmdResult<Response> {
     let bytes = current(&state).await?.attachment_bytes(&event_id).await;
-    bytes.map(Response::new).map_err(|e| e.to_string())
+    bytes.map(Response::new).map_err(|e| format!("{e:#}"))
 }
 
 #[tauri::command]
@@ -810,6 +813,78 @@ async fn set_room_avatar(state: State<'_, AppState>, request: Request<'_>) -> Cm
 }
 
 #[tauri::command]
+async fn spaces(state: State<'_, AppState>) -> CmdResult<Vec<Space>> {
+    let session = current(&state).await?;
+    Ok(session.spaces().await)
+}
+
+#[tauri::command]
+async fn create_space(state: State<'_, AppState>, name: String) -> CmdResult<String> {
+    let session = current(&state).await?;
+    session
+        .create_space(&name)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+async fn set_space_child(
+    state: State<'_, AppState>,
+    space: String,
+    room_id: String,
+    add: bool,
+) -> CmdResult<()> {
+    let session = current(&state).await?;
+    session
+        .set_space_child(&space, &room_id, add)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+async fn delete_space(state: State<'_, AppState>, space: String) -> CmdResult<()> {
+    let session = current(&state).await?;
+    session
+        .delete_space(&space)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+async fn join_address(state: State<'_, AppState>, address: String) -> CmdResult<String> {
+    let session = current(&state).await?;
+    session
+        .join_address(&address)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+async fn send_thread(
+    state: State<'_, AppState>,
+    room_id: String,
+    text: String,
+    root: String,
+    last: String,
+) -> CmdResult<()> {
+    let session = current(&state).await?;
+    session
+        .send_thread(&room_id, &text, &root, &last)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
+/// Qué programas de la lista están instalados.
+#[tauri::command]
+fn programs_available(names: Vec<String>) -> Vec<bool> {
+    names
+        .iter()
+        .take(100)
+        .map(|n| program_available(n))
+        .collect()
+}
+
+#[tauri::command]
 async fn send_text(
     state: State<'_, AppState>,
     room_id: String,
@@ -900,6 +975,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .manage(AppState::default())
         .manage(desktop::Background::default())
@@ -935,6 +1011,18 @@ fn main() {
             verify_confirm,
             verify_cancel,
             rooms,
+            programs_available,
+            updater::about,
+            updater::check_update,
+            updater::install_update,
+            spaces,
+            create_space,
+            set_space_child,
+            delete_space,
+            join_address,
+            send_thread,
+            clipboard::copy_image,
+            clipboard::read_clipboard,
             market::market_catalog,
             market::market_install,
             market::market_remove,

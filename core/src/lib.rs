@@ -1,22 +1,18 @@
-use std::{
-    fs,
-    io::Write,
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
-    path::PathBuf,
-    time::Duration,
-};
+use std::{fs, path::PathBuf, time::Duration};
 
 mod accounts;
 mod actions;
 mod avatars;
 mod compose;
 mod floe;
+mod fsutil;
 mod manage;
 mod ocr;
 mod plugins;
 mod profile;
 mod rooms;
 mod secrets;
+mod spaces;
 mod stickers;
 mod system;
 mod timeline;
@@ -39,10 +35,11 @@ use matrix_sdk::{
     Client,
 };
 pub use ocr::{ImageText, Word};
-pub use plugins::{list_plugins, plugin_dir, Plugin};
+pub use plugins::{list_plugins, plugin_dir, program_available, Plugin, Requirement};
 pub use profile::{Member, Presence, Profile};
 pub use rooms::{Network, RoomKind, RoomSummary, Server};
 use serde::{Deserialize, Serialize};
+pub use spaces::Space;
 pub use stickers::{Sticker, StickerEdit};
 pub use system::{CachedFile, Device, Storage};
 pub use timeline::{CustomEmoji, Media, Message, Poll, PollOption, Reaction, Reply};
@@ -63,13 +60,7 @@ struct SavedSession {
 fn write_session(saved: &SavedSession) -> Result<()> {
     let path = session_file()?;
     let temporary = path.with_extension("tmp");
-    fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&temporary)?
-        .write_all(&serde_json::to_vec(saved)?)?;
+    fsutil::private_write(&temporary, &serde_json::to_vec(saved)?)?;
     // Sustitución atómica: un corte no deja el archivo a medias.
     fs::rename(temporary, path)?;
     Ok(())
@@ -143,10 +134,7 @@ fn session_file() -> Result<PathBuf> {
 
 async fn build_client(server: &str, passphrase: Option<&str>) -> Result<Client> {
     let dir = data_dir()?;
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&dir)?;
+    fsutil::private_dir(&dir)?;
     Ok(Client::builder()
         .server_name_or_homeserver_url(server)
         .sqlite_store(dir.join("store"), passphrase)

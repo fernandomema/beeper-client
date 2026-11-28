@@ -1,7 +1,7 @@
 //! Texto de una imagen con la posición de cada palabra, para poder seleccionarlo.
 //! Usa Tesseract en el propio equipo: la imagen no sale de él.
 
-use std::{os::unix::fs::DirBuilderExt, time::Duration};
+use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
@@ -77,10 +77,7 @@ impl Session {
             "beeper-client/ocr-{}",
             crate::timeline::safe_filename(event_id)
         ));
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&dir)?;
+        crate::fsutil::private_dir(&dir)?;
         let path = dir.join("imagen");
         let result = async {
             std::fs::write(&path, bytes)?;

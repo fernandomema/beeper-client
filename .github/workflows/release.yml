@@ -1,0 +1,70 @@
+name: Release
+
+# Se publica al subir una etiqueta vX.Y.Z que coincida con la versión de la app.
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    outputs:
+      body: ${{ steps.notes.outputs.body }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          configured="$(python3 -c 'import json; print(json.load(open("app/tauri.conf.json"))["version"])')"
+          if [ "$version" != "$configured" ]; then
+            echo "La etiqueta $TAG no coincide con la versión $configured" >&2
+            exit 1
+          fi
+          # La sección de esta versión en CHANGELOG.md.
+          body="$(awk -v v="## $version" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md)"
+          if [ -z "$body" ]; then echo "Falta la sección ## $version en CHANGELOG.md" >&2; exit 1; fi
+          { echo "body<<FIN_NOTAS"; echo "$body"; echo "FIN_NOTAS"; } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: notes
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            args: ""
+          - os: macos-latest
+            args: "--target aarch64-apple-darwin"
+          - os: macos-latest
+            args: "--target x86_64-apple-darwin"
+          - os: windows-latest
+            args: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        with:
+          projectPath: app
+          tagName: ${{ github.ref_name }}
+          releaseName: "beeper-client ${{ github.ref_name }}"
+          releaseBody: ${{ needs.notes.outputs.body }}
+          # Queda en borrador hasta revisarlo y publicarlo a mano.
+          releaseDraft: true
+          includeUpdaterJson: true
+          args: ${{ matrix.args }}

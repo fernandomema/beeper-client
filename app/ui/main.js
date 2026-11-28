@@ -22,7 +22,22 @@ let server = "dm"; // dentro de Discord o Slack: "dm" o el id del servidor
 const collapsed = new Set(); // categorías plegadas
 let messages = [];
 let pending = []; // mensajes enviados que aún no ha devuelto el servidor
-const drafts = new Map();
+// Borradores por chat, guardados para que sigan ahí tras cerrar la app.
+const drafts = new Map((() => { try { return JSON.parse(localStorage.getItem("drafts") ?? "[]"); } catch { return []; } })());
+
+function saveDrafts() {
+  try { localStorage.setItem("drafts", JSON.stringify([...drafts])); } catch {}
+}
+
+function keepDraft() {
+  // Mientras se edita un mensaje, la caja no es un borrador.
+  if (!selected || editing) return;
+  const text = $("text").value;
+  const had = drafts.has(selected);
+  text.trim() ? drafts.set(selected, text) : drafts.delete(selected);
+  saveDrafts();
+  if (had !== drafts.has(selected)) renderRooms();
+}
 
 const status = (text) => { $("status").textContent = text; $("status").title = text; };
 
@@ -239,13 +254,17 @@ function previewNode(row) {
 
 // --- Redes y lista de chats ---
 // "Todos" reúne conversaciones; los canales viven dentro de su red.
-const inNetwork = (room, id) => id === "all" ? room.kind !== "channel" : room.network.id === id;
-const hasChannels = () => network !== "all" && rooms.some((r) => inNetwork(r, network) && r.kind === "channel");
+const inNetwork = (room, id) => {
+  if (id === "all") return room.kind !== "channel";
+  if (id.startsWith("space:")) return !!spaceOf(id)?.rooms.includes(room.id);
+  return room.network.id === id;
+};
+const hasChannels = () => network !== "all" && !network.startsWith("space:") && rooms.some((r) => inNetwork(r, network) && r.kind === "channel");
 
 function renderNetworks() {
   const found = new Map([["all", { id: "all", name: "Todos" }]]);
   for (const room of rooms) found.set(room.network.id, room.network);
-  if (!found.has(network)) network = "all";
+  if (!found.has(network) && !spaceOf(network)) network = "all";
   const entries = [...found.values()].map((n) => {
     const mine = rooms.filter((r) => inNetwork(r, n.id) && !r.archived && !r.request);
     // El contador cuenta chats pendientes, no mensajes.
@@ -270,7 +289,7 @@ function renderNetworks() {
     const item = el("li");
     item.append(button);
     return item;
-  }));
+  }), ...folderButtons());
 }
 
 function renderServers() {
@@ -314,6 +333,7 @@ const inServer = () => hasChannels() && server !== "dm";
 
 function listTitle() {
   if (network === "all") return "Todos";
+  if (spaceOf(network)) return spaceOf(network).name;
   const room = rooms.find((r) => inNetwork(r, network) && r.server?.id === server);
   if (inServer() && room) return room.server.name;
   return hasChannels() ? "Mensajes directos" : rooms.find((r) => r.network.id === network)?.network.name;
@@ -331,6 +351,7 @@ function visibleRooms() {
     if (requestsOnly) return true;
     // Al buscar en "Todos" también aparecen los canales.
     if (network === "all") return query ? true : r.kind !== "channel";
+    if (network.startsWith("space:")) return inNetwork(r, network);
     if (r.network.id !== network) return false;
     if (!hasChannels()) return true;
     return server === "dm" ? r.kind !== "channel" : r.kind === "channel" && r.server.id === server;
@@ -355,7 +376,7 @@ function roomButton(room) {
       avatar(room),
       el("span", "name", room.mergedNetworks ? `⛓ ${room.name}` : room.name),
       el("span", "time", `${room.pinned != null ? "📌 " : ""}${room.muted ? "🔕 " : ""}${shortTime(room.last_activity)}`),
-      previewNode(room),
+      drafts.has(room.id) && room.id !== selected ? el("span", "preview draft", `Borrador: ${drafts.get(room.id).replace(/\s+/g, " ").slice(0, 80)}`) : previewNode(room),
       unread,
     );
   }
@@ -457,6 +478,7 @@ async function loadMessages(forceBottom = false) {
   renderMessages(forceBottom);
   scheduleRetry(roomId);
   renderSelection();
+  renderThread();
   markOpenChat();
 }
 
@@ -517,7 +539,7 @@ function autosize() {
 async function openRoom(room) {
   // En un chat unificado la cabecera es siempre la de la sala principal.
   room = primaryOf(room.id) ?? room;
-  if (selected) drafts.set(selected, $("text").value);
+  keepDraft();
   stopTypingNotice();
   selected = room.id;
   sendTarget = room.id;
@@ -573,6 +595,7 @@ async function refresh() {
       again = false;
       [rooms, mergedGroups] = await Promise.all([invoke("rooms"), invoke("merged_chats")]);
       await loadInvites().catch(status);
+      await loadSpaces().catch(status);
       render();
       renderRequestBar();
     } while (again);
@@ -714,6 +737,7 @@ async function send() {
   stopTypingNotice();
   setReply(null);
   drafts.delete(chat);
+  saveDrafts();
   autosize();
   const echo = { id: `pending-${Date.now()}`, roomId, kind: "text", body: text, own: true, sender: "yo", timestamp: Date.now() };
   pending.push(echo);
@@ -726,6 +750,7 @@ async function send() {
   } catch (error) {
     status(`No se pudo enviar: ${error}`);
     drafts.set(chat, text);
+    saveDrafts();
     if (selected === chat && reply) { replyTo = reply; renderReply(); }
     if (selected === chat && !$("text").value) { $("text").value = text; autosize(); }
   } finally {
@@ -735,7 +760,7 @@ async function send() {
 }
 
 $("composer").onsubmit = (e) => { e.preventDefault(); send(); };
-$("text").oninput = () => { autosize(); suggestEmoji(); suggestMention().catch(status); noticeTyping(); };
+$("text").oninput = () => { keepDraft(); autosize(); suggestEmoji(); suggestMention().catch(status); noticeTyping(); };
 $("text").onkeydown = (e) => {
   if (suggestions.length && (e.key === "Tab" || e.key === "Enter")) { e.preventDefault(); return acceptSuggestion(); }
   if (mentionChoices.length && (e.key === "Tab" || e.key === "Enter")) { e.preventDefault(); return acceptMention(); }
@@ -777,6 +802,8 @@ setupDesktop().catch(status);
 setupExtras();
 setupStudio();
 setupMarket();
+setupSpaces();
+setupUpdates().catch(status);
 $("messages").addEventListener("scroll", () => {
   if (experiments.history && $("messages").scrollTop < 80) loadOlder().catch(status);
 });

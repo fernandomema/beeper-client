@@ -14,6 +14,43 @@ use crate::{timeline::safe_filename, Session};
 const TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Serialize, Deserialize, Clone)]
+pub struct Requirement {
+    /// Nombre del ejecutable que se busca en el PATH.
+    pub bin: String,
+    /// Paquete que lo trae, si se llama distinto.
+    #[serde(default)]
+    pub package: String,
+}
+
+/// Indica si hay un ejecutable con ese nombre en el PATH. No lo ejecuta.
+pub fn program_available(name: &str) -> bool {
+    let safe = !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-+".contains(c));
+    let Some(path) = std::env::var_os("PATH").filter(|_| safe) else {
+        return false;
+    };
+    std::env::split_paths(&path).any(|dir| {
+        let candidates = [dir.join(name), dir.join(format!("{name}.exe"))];
+        candidates.iter().any(|file| is_executable(file))
+    })
+}
+
+#[cfg(unix)]
+fn is_executable(path: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    path.metadata()
+        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable(path: &std::path::Path) -> bool {
+    path.is_file()
+}
+
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Plugin {
     #[serde(default)]
     pub id: String,
@@ -22,6 +59,18 @@ pub struct Plugin {
     pub description: String,
     /// Tipos de mensaje: text, audio, video, image o file.
     pub applies_to: Vec<String>,
+    /// Limita los documentos a estas extensiones (sin punto).
+    #[serde(default)]
+    pub extensions: Vec<String>,
+    /// Programas que deben estar instalados.
+    #[serde(default)]
+    pub requires: Vec<Requirement>,
+    /// "local" o "internet", según declara su autor.
+    #[serde(default)]
+    pub privacy: String,
+    /// Cómo se ve el resultado.
+    #[serde(default)]
+    pub example: String,
     /// Programa y argumentos. `{file}` se sustituye por la ruta del adjunto;
     /// el texto del mensaje llega por la entrada estándar.
     pub command: Vec<String>,
@@ -103,17 +152,26 @@ impl Session {
             .into_iter()
             .find(|p| p.id == id)
             .context("plugin no encontrado")?;
+        let missing: Vec<&str> = plugin
+            .requires
+            .iter()
+            .filter(|r| !program_available(&r.bin))
+            .map(|r| r.bin.as_str())
+            .collect();
+        if !missing.is_empty() {
+            bail!(
+                "para usar «{}» falta instalar: {}",
+                plugin.name,
+                missing.join(", ")
+            );
+        }
         let Some(event_id) = event_id else {
             return run(&plugin.command, text, "").await;
         };
-        use std::os::unix::fs::DirBuilderExt;
         let dir = dirs::cache_dir()
             .context("sin caché")?
             .join(format!("beeper-client/plugin-{}", safe_filename(event_id)));
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&dir)?;
+        crate::fsutil::private_dir(&dir)?;
         let path = dir.join("adjunto");
         let result = async {
             std::fs::write(&path, self.attachment_bytes(event_id).await?)?;
@@ -130,6 +188,7 @@ impl Session {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn passes_text_by_stdin_and_reports_failures() {
         assert_eq!(
@@ -146,5 +205,14 @@ mod tests {
         let example = include_str!("../../plugins/traducir-ollama.json");
         let plugin: Plugin = serde_json::from_str(example).unwrap();
         assert!(!plugin.command.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn finds_programs_without_running_them() {
+        assert!(program_available("sh"));
+        for bad in ["no-existe-xyz", "", "/bin/sh", "../sh", "sh;ls", ".."] {
+            assert!(!program_available(bad), "{bad}");
+        }
     }
 }

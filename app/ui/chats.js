@@ -164,6 +164,7 @@ function messageExtras(message) {
   const isPinned = pinned.some((p) => p.id === message.id);
   return [
     ...(message.own && message.kind === "text" ? [["✎", "Editar", () => startEdit(message)]] : []),
+    ...(threadsAllowed(message) ? [["💬", "Responder en hilo", () => openThread(message.thread_root ?? message.id)]] : []),
     ["↪", "Reenviar", () => forwardMessages([message])],
     ["📌", isPinned ? "Desfijar" : "Fijar", () => togglePin(message)],
     ["☑", "Seleccionar", () => startSelection(message)],

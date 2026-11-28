@@ -64,6 +64,7 @@ function wrapSelection(before, after) {
   // Cita y lista van al principio de cada línea.
   const replacement = after ? `${before}${selected}${after}` : selected.split("\n").map((line) => before + line).join("\n");
   box.setRangeText(replacement, start, end, "end");
+  queueMicrotask(keepDraft);
   if (after && !selected) box.setSelectionRange(start + before.length, start + before.length);
   box.focus();
   autosize();
@@ -167,19 +168,28 @@ async function sendFiles(files, caption) {
   await loadMessages(true);
 }
 
-// --- Copiar imágenes ---
+// --- Copiar y pegar, con el portapapeles del sistema ---
 async function copyImage(message) {
+  status("Copiando imagen…");
   try {
-    // El portapapeles solo admite PNG. La promesa se pasa tal cual para no perder el gesto.
-    const png = blobUrl(message).then(async (url) => {
-      const bitmap = await createImageBitmap(await (await fetch(url)).blob());
-      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-      canvas.getContext("2d").drawImage(bitmap, 0, 0);
-      return canvas.convertToBlob({ type: "image/png" });
-    });
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+    await invoke("copy_image", { eventId: message.id });
     status("Imagen copiada");
   } catch (error) { status(`No se pudo copiar la imagen: ${friendlyError(error)}`); }
+}
+
+function onPaste(e) {
+  if (document.querySelector("dialog[open]") || !selected) return;
+  const files = [...(e.clipboardData?.items ?? [])].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter((f) => f && f.size);
+  if (files.length) { e.preventDefault(); return offerFiles(files); }
+  const text = e.clipboardData?.getData("text/plain") ?? "";
+  const looksLikeFile = /^(file:\/\/|\/\S.*\.(png|jpe?g|gif|webp|mp4|webm|mp3|ogg|pdf)$)/i.test(text.trim());
+  // Texto normal: lo pega el navegador.
+  if (text && !looksLikeFile) return;
+  e.preventDefault();
+  invoke("read_clipboard").then((pasted) => {
+    if (!pasted.length) { if (text) insertText(text); return; }
+    offerFiles(pasted.map((f) => new File([Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0))], f.name, { type: f.mime })));
+  }, (error) => { if (text) insertText(text); status(`No se pudo pegar: ${error}`); });
 }
 
 // --- Envío programado: la app tiene que estar abierta (la bandeja vale) ---
@@ -285,13 +295,7 @@ function setupExtras() {
   $("search-older").onclick = searchOlder;
   $("search-close").onclick = closeSearch;
 
-  document.addEventListener("paste", (e) => {
-    if (document.querySelector("dialog[open]") || !selected) return;
-    const files = [...(e.clipboardData?.items ?? [])].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean);
-    if (!files.length) return;
-    e.preventDefault();
-    offerFiles(files);
-  });
+  document.addEventListener("paste", onPaste);
   const drop = document.querySelector("main > section");
   drop.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); drop.classList.add("dropping"); } });
   drop.addEventListener("dragleave", (e) => { if (!drop.contains(e.relatedTarget)) drop.classList.remove("dropping"); });

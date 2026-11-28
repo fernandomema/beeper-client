@@ -1,6 +1,19 @@
 {
   "name": "Traducir al español",
-  "description": "Traducción con Ollama y un modelo local; un modelo ':cloud' enviaría el mensaje fuera",
-  "applies_to": ["text"],
-  "command": ["ollama", "run", "ornith:9b", "--hidethinking", "Traduce al español el texto siguiente. Responde solo con la traducción:"]
+  "description": "Traduce un mensaje escrito en otro idioma, usando una inteligencia artificial instalada en tu equipo.",
+  "example": "«See you tomorrow» → «Nos vemos mañana»",
+  "privacy": "local",
+  "applies_to": [
+    "text"
+  ],
+  "requires": [
+    {
+      "bin": "ollama"
+    }
+  ],
+  "command": [
+    "sh",
+    "-c",
+    "model=$(ollama list | awk 'NR>1 && $1 !~ /cloud/ {print $1; exit}'); [ -n \"$model\" ] || { echo \"No hay ningún modelo local de Ollama; descarga uno con: ollama pull llama3.2\" >&2; exit 1; }; exec ollama run \"$model\" --hidethinking \"Traduce al español el texto siguiente. Responde solo con la traducción:\""
+  ]
 }

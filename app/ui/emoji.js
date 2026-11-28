@@ -315,6 +315,7 @@ function insertText(text, replace = 0) {
   const box = $("text");
   box.setRangeText(text, box.selectionStart - replace, box.selectionEnd, "end");
   autosize();
+  keepDraft();
   box.focus();
 }
 

@@ -524,6 +524,8 @@ function messageNode(m, first, seen) {
     wrapper.append(messageToolbar(m));
     node.ondblclick = (e) => { if (!e.target.closest("a, button, input, img, video")) setReply(m); };
   }
+  const thread = threadLink(m);
+  if (thread) wrapper.append(thread);
   if (m.reactions?.length) wrapper.append(reactionBar(m));
   const group = rooms.find((r) => r.id === (m.via ?? selected))?.group;
   if (m.own && group && m.readers?.length) {
@@ -570,7 +572,7 @@ function renderMessages(forceBottom = false) {
   const box = $("messages");
   const stick = forceBottom || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   const members = new Set(chatMembers(selected).map((r) => r.id));
-  const all = [...messages, ...pending.filter((p) => members.has(p.roomId))];
+  const all = [...mainTimeline(messages), ...pending.filter((p) => members.has(p.roomId))];
   if (!all.length) return placeholder("No hay mensajes recientes");
   const lastRead = messages.findLast((m) => m.status === "read")?.id;
   const items = [];
@@ -588,7 +590,7 @@ function renderMessages(forceBottom = false) {
     sender = m.kind === "notice" ? "" : m.sender;
     items.push({
       key: m.id,
-      signature: JSON.stringify([m.body, m.kind, m.status, m.edited, m.sender, first, seen, m.read_at, m.via, m.reactions, m.poll, m.reply_to, m.readers, plugins.length]),
+      signature: JSON.stringify([threadReplies(m.id).length, m.body, m.kind, m.status, m.edited, m.sender, first, seen, m.read_at, m.via, m.reactions, m.poll, m.reply_to, m.readers, plugins.length]),
       build: () => (m.kind === "notice" ? noticeNode(m) : messageNode(m, first, seen)),
     });
   }

@@ -50,15 +50,7 @@ fn read_index() -> HashMap<String, CachedFile> {
 }
 
 fn write_index(index: &HashMap<String, CachedFile>) -> Result<()> {
-    use std::{io::Write, os::unix::fs::OpenOptionsExt};
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(index_file()?)?
-        .write_all(&serde_json::to_vec(index)?)?;
-    Ok(())
+    crate::fsutil::private_write(&index_file()?, &serde_json::to_vec(index)?)
 }
 
 impl Session {

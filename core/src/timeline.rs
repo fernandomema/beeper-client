@@ -116,6 +116,8 @@ pub struct Message {
     pub previews: Vec<LinkPreview>,
     /// Quién ha leído hasta aquí (nombres), en mensajes propios.
     pub readers: Vec<String>,
+    /// Mensaje que abrió el hilo al que pertenece.
+    pub thread_root: Option<String>,
 }
 
 /// Descriptor para volver a pedir un adjunto.
@@ -406,7 +408,15 @@ impl Session {
             let Some((kind, mut body, media)) = parsed else {
                 continue;
             };
-            let reply_to = str_at(&raw, "/content/m.relates_to/m.in_reply_to/event_id");
+            let relation = raw.pointer("/content/m.relates_to");
+            let thread_root = relation
+                .filter(|r| r["rel_type"] == "m.thread")
+                .and_then(|r| r["event_id"].as_str())
+                .map(ToOwned::to_owned);
+            // En un hilo la "respuesta" de compatibilidad no es una cita.
+            let falling_back = relation.is_some_and(|r| r["is_falling_back"] == true);
+            let reply_to = str_at(&raw, "/content/m.relates_to/m.in_reply_to/event_id")
+                .filter(|_| !falling_back);
             if reply_to.is_some() {
                 body = strip_reply_fallback(&body);
             }
@@ -462,6 +472,7 @@ impl Session {
                             .and_then(Value::as_array)
                             .is_some_and(|l| l.iter().any(|u| u == me))
                     }),
+                thread_root,
                 previews: link_previews(content),
                 readers: Vec::new(),
                 html: (str_at(content, "/format") == Some("org.matrix.custom.html"))
@@ -996,6 +1007,7 @@ mod tests {
             html: None,
             previews: Vec::new(),
             readers: Vec::new(),
+            thread_root: None,
         }
     }
 

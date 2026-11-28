@@ -20,6 +20,8 @@
   <main id="chat" hidden>
     <nav aria-label="Redes">
       <ul id="networks"></ul>
+      <button id="folders-button" class="network" type="button" title="Carpetas"><span class="icon add">📁</span><span class="label">Carpetas</span></button>
+      <button id="market-button" class="network" type="button" title="Marketplace"><span class="icon add">🛒</span><span class="label">Tienda</span></button>
       <button id="add-network" class="network" type="button" title="Conectar una red"><span class="icon add">+</span><span class="label">Añadir</span></button>
       <button id="settings-button" class="network" type="button"><span class="icon">⚙</span><span class="label">Ajustes</span></button>
     </nav>
@@ -124,8 +126,9 @@
       <button type="button" role="tab" data-tab="storage">💾 Almacenamiento</button>
       <button type="button" role="tab" data-tab="sessions">💻 Sesiones</button>
       <button type="button" role="tab" data-tab="experiments">🧪 Experimentos</button>
-      <button type="button" role="tab" data-tab="market">🛒 Marketplace</button>
+      <button type="button" id="open-market">🛒 Marketplace</button>
       <button type="button" role="tab" data-tab="plugins">🧩 Plugins</button>
+      <button type="button" role="tab" data-tab="about">ℹ Acerca de</button>
       <button type="button" role="tab" data-tab="security">🔒 Cifrado</button>
     </nav>
     <div class="settings-content">
@@ -192,21 +195,9 @@
       </div>
       <div data-panel="experiments"><h3>Experimentos</h3><div id="experiments-view"></div></div>
 
-      <div data-panel="market">
-        <h3>Marketplace</h3>
-        <div id="market-tabs" class="tabs">
-          <button type="button" data-kind="plugins">Plugins</button>
-          <button type="button" data-kind="themes">Temas</button>
-          <button type="button" data-kind="styles">Mensajes</button>
-        </div>
-        <p id="market-note" class="hint" role="status"></p>
-        <div id="market-list"></div>
-        <h3>Catálogo</h3>
-        <p class="hint">Vacío usa el incluido en la app. Puedes poner otro publicado en https; para proponer entradas al incluido, edita <code>marketplace/catalog.json</code>.</p>
-        <form id="market-source" class="inline-form">
-          <input id="market-url" type="url" placeholder="https://…/catalog.json" aria-label="Dirección del catálogo">
-          <button>Cargar</button>
-        </form>
+      <div data-panel="about">
+        <h3>Acerca de</h3>
+        <div id="about-view"></div>
       </div>
 
       <div data-panel="plugins">
@@ -365,6 +356,72 @@
     <button id="crop-save" class="primary" type="button">Guardar sticker</button>
   </dialog>
 
+  <dialog id="folders" aria-labelledby="folders-title">
+    <form method="dialog" class="close"><button aria-label="Cerrar">✕</button></form>
+    <h2 id="folders-title">Carpetas</h2>
+    <p class="hint">Agrupan chats de cualquier red y se sincronizan con tu cuenta. En Matrix se llaman «espacios». Para añadir un chat: clic derecho → «Carpetas…».</p>
+    <ul id="folders-list"></ul>
+    <form id="folder-create" class="inline-form">
+      <input id="folder-create-name" maxlength="40" placeholder="Nombre de la carpeta nueva" aria-label="Nombre de la carpeta nueva">
+      <button class="primary">Crear</button>
+    </form>
+    <form id="join-form">
+      <h3>Unirse a una sala o espacio de Matrix</h3>
+      <div class="inline-form"><input id="join-address" placeholder="#sala:servidor" aria-label="Dirección"><button>Unirse</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="thread" class="side" aria-label="Hilo">
+    <form method="dialog" class="close"><button aria-label="Cerrar hilo">✕</button></form>
+    <h2>Hilo</h2>
+    <div id="thread-messages"></div>
+    <form id="thread-form" class="inline-form">
+      <input id="thread-text" placeholder="Responder en el hilo" aria-label="Responder en el hilo" autocomplete="off">
+      <button class="primary">Enviar</button>
+    </form>
+  </dialog>
+
+  <dialog id="market" aria-labelledby="market-title">
+    <header class="market-head">
+      <div>
+        <h2 id="market-title">Marketplace</h2>
+        <p id="market-origin" class="hint"></p>
+      </div>
+      <input id="market-search" type="search" placeholder="Buscar" aria-label="Buscar en el marketplace">
+      <form method="dialog"><button aria-label="Cerrar">✕</button></form>
+    </header>
+    <div id="market-tabs" class="tabs" role="tablist">
+      <button type="button" data-kind="plugins">🧩 Plugins</button>
+      <button type="button" data-kind="themes">🎨 Temas</button>
+      <button type="button" data-kind="styles">💬 Mensajes</button>
+    </div>
+    <p id="market-note" class="hint" role="status"></p>
+    <div id="market-list"></div>
+    <footer class="market-foot">
+      <button id="market-repo" type="button">Ver el catálogo en GitHub</button>
+      <details>
+        <summary>Usar otro catálogo</summary>
+        <p class="hint">Dirección https de un catálogo propio. Déjalo vacío para volver al oficial.</p>
+        <form id="market-source" class="inline-form">
+          <input id="market-url" type="url" placeholder="https://…/catalog.json" aria-label="Dirección del catálogo">
+          <button>Cargar</button>
+        </form>
+      </details>
+    </footer>
+  </dialog>
+
+  <dialog id="news" aria-labelledby="news-title">
+    <h2 id="news-title"></h2>
+    <div id="news-body"></div>
+    <progress id="update-progress" max="100" hidden></progress>
+    <div class="actions">
+      <button id="news-install" class="primary" type="button" hidden>Actualizar y reiniciar</button>
+      <button id="news-close" type="button">Cerrar</button>
+    </div>
+  </dialog>
+
+  <button id="update-banner" type="button" hidden></button>
+
   <div id="menu" role="menu" hidden></div>
 
   <div id="picker" role="dialog" aria-label="Emojis y stickers" hidden>
@@ -425,6 +482,8 @@
   <script src="extras.js"></script>
   <script src="studio.js"></script>
   <script src="market.js"></script>
+  <script src="spaces.js"></script>
+  <script src="updates.js"></script>
   <script src="manage.js"></script>
   <script src="desktop.js"></script>
   <script src="main.js"></script>
