@@ -310,6 +310,40 @@ fn open_url(app: AppHandle, url: String) -> CmdResult<()> {
     {
         return Err("tipo de enlace no permitido".into());
     }
+    // En el AppImage, LD_LIBRARY_PATH apunta a librerías empaquetadas que rompen
+    // las utilidades de xdg-open (tr, cut…) y acaba abriendo Firefox en vez del
+    // navegador predeterminado; se lanza con el entorno limpio.
+    #[cfg(target_os = "linux")]
+    {
+        let _ = &app;
+        return std::process::Command::new("xdg-open")
+            .arg(url)
+            .env_remove("LD_LIBRARY_PATH")
+            .env_remove("LD_PRELOAD")
+            .env_remove("GIO_MODULE_DIR")
+            .env(
+                "PATH",
+                std::env::var("PATH")
+                    .unwrap_or_default()
+                    .split(':')
+                    .filter(|p| !p.contains("/.mount_"))
+                    .collect::<Vec<_>>()
+                    .join(":"),
+            )
+            .env(
+                "XDG_DATA_DIRS",
+                std::env::var("XDG_DATA_DIRS")
+                    .unwrap_or_default()
+                    .split(':')
+                    .filter(|p| !p.contains("/.mount_"))
+                    .collect::<Vec<_>>()
+                    .join(":"),
+            )
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+    }
+    #[cfg(not(target_os = "linux"))]
     app.opener()
         .open_url(url, None::<&str>)
         .map_err(|e| e.to_string())
@@ -965,6 +999,19 @@ async fn logout(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
 }
 
 fn main() {
+    // El AppImage fija GST_PLUGIN_SYSTEM_PATH_1_0 a su carpeta, que no trae plugins:
+    // sin ellos el proceso de render de WebKit muere al crear un <video>/<audio>.
+    #[cfg(target_os = "linux")]
+    {
+        let dirs = "/usr/lib/x86_64-linux-gnu/gstreamer-1.0:/usr/lib64/gstreamer-1.0:/usr/lib/gstreamer-1.0";
+        let now = std::env::var("GST_PLUGIN_SYSTEM_PATH_1_0").unwrap_or_default();
+        std::env::set_var("GST_PLUGIN_SYSTEM_PATH_1_0", format!("{dirs}:{now}"));
+        // mpeg4videoparse del sistema hace segfault en libc con ciertos vídeos y
+        // mata el proceso de render; sin él el vídeo falla con un error normal.
+        if std::env::var_os("GST_PLUGIN_FEATURE_RANK").is_none() {
+            std::env::set_var("GST_PLUGIN_FEATURE_RANK", "mpeg4videoparse:NONE");
+        }
+    }
     // Avisos del SDK por stderr; se puede ampliar con RUST_LOG.
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -983,6 +1030,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             desktop::show(app)
         }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 .arg("--hidden")
@@ -990,6 +1038,19 @@ fn main() {
         )
         .on_window_event(desktop::on_window_event)
         .setup(|_app| {
+            // tg://, whatsapp:// y signal:// abren el chat correspondiente.
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let handle = _app.handle().clone();
+                _app.deep_link().on_open_url(move |event| {
+                    desktop::show(&handle);
+                    let urls: Vec<String> = event.urls().iter().map(ToString::to_string).collect();
+                    let _ = handle.emit("open-link", urls);
+                });
+                // El AppImage no instala el .desktop que registra los esquemas.
+                #[cfg(any(target_os = "linux", windows))]
+                let _ = _app.deep_link().register_all();
+            }
             #[cfg(target_os = "linux")]
             enable_microphone(_app)?;
             desktop::setup_tray(_app)?;

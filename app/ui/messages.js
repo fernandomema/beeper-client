@@ -427,7 +427,10 @@ function linkNode(label, url) {
   anchor.href = url;
   anchor.title = url;
   // Se abre en el navegador del sistema; la ventana de la app nunca navega.
-  anchor.onclick = (e) => { e.preventDefault(); invoke("open_url", { url }).catch(status); };
+  anchor.onclick = (e) => { e.preventDefault();
+    // wa.me / t.me de un contacto con el que ya hay chat: se abre aquí, no en el navegador.
+    const room = findChatLink(parseChatLink(url));
+    if (room) openRoom(room); else invoke("open_url", { url }).catch(status); };
   anchor.onauxclick = (e) => e.preventDefault();
   return anchor;
 }

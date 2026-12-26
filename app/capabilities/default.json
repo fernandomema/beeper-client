@@ -1,1 +1,1 @@
-{ "identifier": "default", "windows": ["main"], "permissions": ["core:default", "core:webview:allow-set-webview-zoom", "autostart:allow-enable", "autostart:allow-disable", "autostart:allow-is-enabled"] }
+{ "identifier": "default", "windows": ["main"], "permissions": ["core:default", "core:webview:allow-set-webview-zoom", "deep-link:allow-get-current", "autostart:allow-enable", "autostart:allow-disable", "autostart:allow-is-enabled"] }

@@ -1,5 +1,12 @@
 # Novedades
 
+## 0.2.0
+
+- Los enlaces de WhatsApp, Telegram y Signal (`whatsapp://`, `tg://`, `signal://`) abren el chat correspondiente, si ya existe. La app se registra como manejadora de esos enlaces.
+- Los enlaces `wa.me`, `t.me` y `signal.me` de un mensaje abren el chat sin salir de la app.
+- Linux: los enlaces se abren en el navegador predeterminado desde el AppImage.
+- Linux: los vídeos y audios ya no cierran la ventana del AppImage.
+
 ## 0.1.0
 
 Primera versión publicada.

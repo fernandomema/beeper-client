@@ -80,6 +80,8 @@ pub struct RoomSummary {
     /// Solicitud de mensaje pendiente de aceptar.
     pub request: bool,
     pub blocked: bool,
+    /// Identificador del chat en su red ("34600000000@s.whatsapp.net"), para abrir enlaces.
+    pub remote_id: Option<String>,
 }
 
 #[derive(Default)]
@@ -522,6 +524,7 @@ impl Session {
                 archived,
                 request,
                 blocked,
+                remote_id: meta.remote_id,
             });
         }
         out.sort_by(|a, b| {
